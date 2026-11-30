@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kuş ve Tüy Eşleştirme Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body {
+            font-family: 'Baloo 2', sans-serif;
+            margin: 0;
+            min-height: 100dvh;
+            background: linear-gradient(180deg, #7dd3fc 0%, #bae6fd 50%, #e0f2fe 78%, #86efac 78%, #4ade80 100%);
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        @keyframes startSceneFloat {
+            0%, 100% { transform: scale(1.02) translateY(0); }
+            50% { transform: scale(1.04) translateY(-4px); }
+        }
+        .start-scene-img { animation: startSceneFloat 4.5s ease-in-out infinite; }
+        
+        .bird-slot {
+            position: relative;
+            background: linear-gradient(180deg, #ffffff 0%, #fefce8 100%);
+            border: 4px solid #fde047;
+            border-radius: 22px;
+            box-shadow: 0 8px 18px -5px rgba(14, 116, 144, 0.2), inset 0 -5px 0 rgba(250, 204, 21, 0.35);
+            transition: transform 0.2s, border-color 0.2s;
+            cursor: pointer;
+        }
+        .bird-slot:hover:not(.matched) { transform: translateY(-4px) scale(1.03); border-color: #38bdf8; }
+        .bird-slot.drag-over { transform: scale(1.08); border-color: #22c55e; background: #f0fdf4; }
+        .nest-branch {
+            position: absolute; bottom: -5px; left: 12%; right: 12%; height: 9px;
+            background: linear-gradient(90deg, #92400e, #d97706, #78350f);
+            border-radius: 999px;
+        }
+
+        .feather-card {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 4px solid #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 8px 16px -4px rgba(21, 128, 61, 0.24), inset 0 -5px 0 rgba(203, 213, 225, 0.45);
+            transition: transform 0.2s, border-color 0.2s, opacity 0.3s;
+            cursor: grab;
+            touch-action: none;
+        }
+        .feather-card:hover:not(.matched) { transform: translateY(-4px) scale(1.04); border-color: #7dd3fc; }
+        .feather-card.selected, .bird-slot.selected { border-color: #ec4899; background: #fdf2f8; transform: scale(1.06); }
+        .feather-card.matched { opacity: 0; pointer-events: none; transform: scale(0.4); }
+
+        @keyframes wrongWobble {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px) rotate(-4deg); }
+            75% { transform: translateX(8px) rotate(4deg); }
+        }
+        .wobble-anim { animation: wrongWobble 0.4s ease-in-out; border-color: #f97316 !important; background: #fff7ed !important; }
+
+        @keyframes birdJoyFlight {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            25% { transform: translate(0, -18px) scale(1.2); opacity: 1; }
+            100% { transform: translate(30px, -85vh) scale(0.75); opacity: 0; }
+        }
+        .flying-bird-clone {
+            position: fixed; z-index: 9999; pointer-events: none;
+            animation: birdJoyFlight 1.5s ease-in forwards;
+        }
+        #drag-ghost {
+            position: fixed; pointer-events: none; z-index: 9998;
+            transform: translate(-50%, -50%) scale(1.15); display: none;
+        }
+    </style>
+</head>
+<body class="relative select-none">
+
+    <!-- BAŞLANGIÇ EKRANI -->
+    <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-sky-900/60 backdrop-blur-md p-4">
+        <div class="bg-gradient-to-b from-sky-50 via-emerald-50 to-teal-100 rounded-3xl border-4 border-amber-400 shadow-2xl max-w-2xl w-full p-5 text-center">
+            <div class="inline-flex items-center gap-1.5 bg-white/90 px-3.5 py-1 rounded-full border border-emerald-300 text-sm font-extrabold text-emerald-800 mb-2">
+                <span>🌿</span><span>Eğitici Oyunlar</span><span>💕</span>
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-extrabold text-sky-950 mb-1">Kuş ve Tüy Eşleştirme Oyunu</h1>
+            <p class="text-sm sm:text-base font-bold text-slate-700 mb-3">
+                8 sevimli dost göl kenarında kendi tüylerini bekliyor!
+            </p>
+            <div class="w-full rounded-2xl overflow-hidden border-4 border-white shadow-lg bg-sky-200 p-2 mb-4">
+                <img id="start-img" src="" alt="Oyun Zamanı" class="start-scene-img w-full h-56 sm:h-72 object-contain mx-auto rounded-xl">
+            </div>
+            <button onclick="startGame()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 active:scale-95 text-white text-xl sm:text-2xl font-extrabold px-8 py-3.5 rounded-full shadow-xl border-4 border-white transition">
+                <span>🎮 Oyunu Başlat</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ÜST BAR -->
+    <header class="w-full max-w-6xl mx-auto px-3 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 bg-white/95 px-4 py-1.5 rounded-full shadow-md border-2 border-sky-200">
+            <span class="text-2xl">🕊️</span>
+            <h2 class="text-sm sm:text-lg font-extrabold text-sky-900">Kuş ve Tüy Eşleştirme</h2>
+            <div class="ml-1 flex items-center gap-1 bg-amber-100 border-2 border-amber-300 px-2.5 py-0.5 rounded-full">
+                <span>💕</span>
+                <span id="score-text" class="text-xs sm:text-sm font-extrabold text-amber-900">Uçan Kuşlar: 0 / 8</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button onclick="openShareModal()" class="flex items-center gap-1 bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold px-3.5 py-1.5 rounded-full shadow-md border-2 border-white text-sm">
+                <span>🔗</span>
+                <span>Paylaş</span>
+            </button>
+            <button id="btn-sound" onclick="toggleSound()" class="flex items-center gap-1 bg-white/95 hover:bg-sky-50 active:scale-95 text-sky-800 font-bold px-3 py-1.5 rounded-full shadow-md border-2 border-sky-200 text-sm">
+                <span id="sound-icon">🔊</span>
+                <span class="hidden sm:inline">Ses</span>
+            </button>
+            <button onclick="initGame()" class="flex items-center gap-1 bg-amber-400 hover:bg-amber-500 active:scale-95 text-amber-950 font-extrabold px-4 py-1.5 rounded-full shadow-md border-2 border-amber-500 text-sm">
+                <span>🔄 Yeni Tur</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- UÇAN KUŞLAR ŞERİDİ -->
+    <div class="w-full max-w-5xl mx-auto px-3 my-1">
+        <div class="bg-white/75 border-2 border-white rounded-full px-3 py-1 flex items-center justify-center gap-2 shadow-sm min-h-[46px]">
+            <span class="text-xs font-extrabold text-sky-800 shrink-0">☁️ Uçan Kuşlar:</span>
+            <div id="sky-birds-list" class="flex items-center gap-1.5 flex-wrap justify-center"></div>
+        </div>
+    </div>
+
+    <!-- ANA OYUN ALANI -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-3 py-2 flex flex-col justify-center gap-4">
+        <!-- KUŞLAR (ÜST SATIR) -->
+        <section>
+            <div id="birds-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-3"></div>
+        </section>
+
+        <!-- TÜYLER (ALT SATIR) -->
+        <section>
+            <div id="feathers-grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-3"></div>
+        </section>
+    </main>
+
+    <!-- SÜRÜKLEME HAYALETİ -->
+    <img id="drag-ghost" src="" class="w-20 h-20 object-contain" alt="">
+
+    <!-- TEBRİKLER EKRANI -->
+    <div id="win-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl border-4 border-amber-400 shadow-2xl max-w-md w-full p-6 text-center">
+            <div class="text-5xl mb-2">🎉🕊️🎉</div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-sky-950 mb-2">Harikasın!</h2>
+            <p class="text-slate-700 font-bold mb-5">Bütün kuşlar tüylerine kavuştu ve gökyüzünde neşeyle uçuyor!</p>
+            <button onclick="initGame()" class="bg-gradient-to-r from-emerald-500 to-green-600 text-white text-lg font-extrabold px-8 py-3 rounded-full shadow-lg border-2 border-white active:scale-95">
+                🔄 Tekrar Oyna
+            </button>
+        </div>
+    </div>
+
+    <!-- PAYLAŞIM PENCERESİ (QR KOD VE LİNK) -->
+    <div id="share-modal" onclick="if(event.target===this) closeShareModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl border-4 border-sky-400 shadow-2xl max-w-sm w-full p-5 text-center relative">
+            <button onclick="closeShareModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold">✕</button>
+            
+            <h3 class="text-xl font-extrabold text-sky-950 mb-1">Oyunu Paylaş 🕊️</h3>
+            <p class="text-xs font-bold text-slate-500 mb-3">QR kodu okutarak veya linki kopyalayarak oyuna hemen bağlanabilirsiniz.</p>
+            
+            <!-- QR Kod Görseli -->
+            <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 inline-block mb-3">
+                <img id="qr-image" src="" alt="Oyun QR Kodu" class="w-44 h-44 mx-auto rounded-lg">
+            </div>
+
+            <!-- Link Kutusu ve Kopyala Butonu -->
+            <div class="flex items-center gap-1.5 bg-slate-100 border-2 border-slate-200 rounded-xl p-1.5 mb-3">
+                <input id="share-link-input" type="text" readonly class="w-full bg-transparent text-xs font-bold text-slate-700 px-2 outline-none">
+                <button onclick="copyShareLink()" id="btn-copy" class="shrink-0 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-xs font-extrabold px-3 py-2 rounded-lg transition">
+                    Kopyala
+                </button>
+            </div>
+
+            <!-- Mobilde WhatsApp / Doğrudan Paylaşım Butonu -->
+            <button onclick="nativeShare()" class="w-full bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold py-2.5 rounded-xl shadow-md text-sm">
+                📲 Arkadaşlarınla Paylaş
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. DOSYA İSİMLERİ AYARLARI (Aynı klasördeki dosya adlarını buraya yazın)
+        // =========================================================================
+        const OYUN_AYARLARI = {
+            baslangicGorseli: "baslangic.gif",
+            fonMuzigi: "fon.mp3",
+            baslangicSesi: "baslangic.mp3",
+            dogruSesi: "dogru.mp3",       // Alkış sesi
+            yanlisSesi: "yanlis.mp3",     // "Tekrar deneyin" sesi
+
+            // 8 Kuş, Tüy ve Eşleşme Sesleri
+            kuslar: [
+                { id: 1, ad: "Flamingo",  kusResim: "Flamingo.png",  tuyResim: "Flamingo_tuy.png",  ses: "Flamingo.mp3" },
+                { id: 2, ad: "Ördek",     kusResim: "Ordek.png",     tuyResim: "Ordek_tuy.png",     ses: "Ordek.mp3" },
+                { id: 3, ad: "Papağan",   kusResim: "Papagan.png",   tuyResim: "Papagan_tuy.png",   ses: "Papagan.mp3" },
+                { id: 4, ad: "Baykuş",    kusResim: "Baykus.png",    tuyResim: "Baykus_tuy.png",    ses: "Baykus.mp3" },
+                { id: 5, ad: "Leylek",    kusResim: "Leylek.png",    tuyResim: "Leylek_tuy.png",    ses: "Leylek.mp3" },
+                { id: 6, ad: "Kanarya",   kusResim: "Kanarya.png",   tuyResim: "Kanarya_tuy.png",   ses: "Kanarya.mp3" },
+                { id: 7, ad: "Kırlangıç", kusResim: "Kirlangic.png", tuyResim: "Kirlangic_tuy.png", ses: "Kirlangic.mp3" },
+                { id: 8, ad: "Sığırcık",  kusResim: "Sigircik.png",  tuyResim: "Sigircik_tuy.png",  ses: "Sigircik.mp3" }
+            ]
+        };
+
+        // =========================================================================
+        // 2. SES YÖNETİMİ (Kesintisiz Fon Müziği + Efektler)
+        // =========================================================================
+        let soundEnabled = true;
+        let selectedFeatherId = null;
+        let selectedBirdId = null;
+        let matchedIds = new Set();
+        let activeEffectAudio = null;
+
+        // Fon müziği nesnesi (Sürekli döngüde)
+        const bgMusic = new Audio(OYUN_AYARLARI.fonMuzigi);
+        bgMusic.loop = true;
+        bgMusic.volume = 0.25; // Efektlerin duyulması için %25 ses seviyesi
+
+        function ensureBgMusicPlaying() {
+            if (!soundEnabled) return;
+            if (bgMusic.paused) {
+                bgMusic.play().catch(() => {});
+            }
+        }
+
+        function playEffect(src, onEndedCallback = null) {
+            ensureBgMusicPlaying(); // Fon müziği durduysa hemen devam ettir
+            if (!soundEnabled || !src) return;
+
+            if (activeEffectAudio) {
+                activeEffectAudio.pause();
+                activeEffectAudio.currentTime = 0;
+            }
+
+            activeEffectAudio = new Audio(src);
+            activeEffectAudio.volume = 1.0;
+            activeEffectAudio.onended = () => {
+                ensureBgMusicPlaying();
+                if (onEndedCallback) onEndedCallback();
+            };
+            activeEffectAudio.play().catch(() => {
+                if (onEndedCallback) onEndedCallback();
+            });
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
+            if (soundEnabled) {
+                ensureBgMusicPlaying();
+            } else {
+                bgMusic.pause();
+                if (activeEffectAudio) activeEffectAudio.pause();
+            }
+        }
+
+        // =========================================================================
+        // 3. OYUN AKIŞI VE EŞLEŞTİRME MANTIĞI
+        // =========================================================================
+        document.getElementById("start-img").src = OYUN_AYARLARI.baslangicGorseli;
+
+        function startGame() {
+            document.getElementById("start-overlay").style.display = "none";
+            ensureBgMusicPlaying();
+            playEffect(OYUN_AYARLARI.baslangicSesi);
+            initGame();
+        }
+
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function initGame() {
+            matchedIds.clear();
+            selectedFeatherId = null;
+            selectedBirdId = null;
+            document.getElementById("win-modal").classList.add("hidden");
+            document.getElementById("win-modal").classList.remove("flex");
+            document.getElementById("sky-birds-list").innerHTML = "";
+            updateScore();
+            ensureBgMusicPlaying();
+
+            const birdsGrid = document.getElementById("birds-grid");
+            const feathersGrid = document.getElementById("feathers-grid");
+            birdsGrid.innerHTML = "";
+            feathersGrid.innerHTML = "";
+
+            const shuffledBirds = shuffle(OYUN_AYARLARI.kuslar);
+            const shuffledFeathers = shuffle(OYUN_AYARLARI.kuslar);
+
+            // Kuş Yuvalarını Oluştur
+            shuffledBirds.forEach(item => {
+                const slot = document.createElement("div");
+                slot.className = "bird-slot aspect-square p-2 flex flex-col items-center justify-center";
+                slot.dataset.id = item.id;
+                slot.innerHTML = `
+                    <img src="${item.kusResim}" alt="${item.ad}" class="w-[85%] h-[85%] object-contain pointer-events-none">
+                    <div class="nest-branch"></div>
+                `;
+                slot.onclick = () => {
+                    if (matchedIds.has(item.id)) return;
+                    ensureBgMusicPlaying();
+
+                    if (selectedFeatherId !== null) {
+                        checkMatch(selectedFeatherId, item.id, slot);
+                        return;
+                    }
+
+                    document.querySelectorAll(".bird-slot").forEach(s => s.classList.remove("selected"));
+                    if (selectedBirdId === item.id) {
+                        selectedBirdId = null;
+                    } else {
+                        selectedBirdId = item.id;
+                        slot.classList.add("selected");
+                    }
+                };
+                birdsGrid.appendChild(slot);
+            });
+
+            // Tüy Kartlarını Oluştur
+            shuffledFeathers.forEach(item => {
+                const card = document.createElement("div");
+                card.className = "feather-card aspect-square p-2 flex items-center justify-center";
+                card.dataset.id = item.id;
+                card.innerHTML = `<img src="${item.tuyResim}" alt="${item.ad} Tüyü" class="w-[82%] h-[82%] object-contain pointer-events-none">`;
+                
+                setupDragAndClick(card, item);
+                feathersGrid.appendChild(card);
+            });
+        }
+
+        // Dokunmatik ve Fare Sürükleme + Tıklama Desteği
+        function setupDragAndClick(card, item) {
+            let isDragging = false;
+            let startX = 0, startY = 0;
+            const ghost = document.getElementById("drag-ghost");
+
+            card.addEventListener("pointerdown", (e) => {
+                if (matchedIds.has(item.id)) return;
+                ensureBgMusicPlaying();
+                startX = e.clientX;
+                startY = e.clientY;
+                isDragging = false;
+                card.setPointerCapture(e.pointerId);
+            });
+
+            card.addEventListener("pointermove", (e) => {
+                if (!card.hasPointerCapture(e.pointerId)) return;
+                const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+                if (dist > 8) {
+                    isDragging = true;
+                    ghost.src = item.tuyResim;
+                    ghost.style.display = "block";
+                    ghost.style.left = e.clientX + "px";
+                    ghost.style.top = e.clientY + "px";
+                    card.style.opacity = "0.4";
+
+                    // Altındaki kuş yuvasını vurgula
+                    document.querySelectorAll(".bird-slot").forEach(s => s.classList.remove("drag-over"));
+                    const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+                    const targetSlot = elemBelow ? elemBelow.closest(".bird-slot") : null;
+                    if (targetSlot && !targetSlot.classList.contains("matched")) {
+                        targetSlot.classList.add("drag-over");
+                    }
+                }
+            });
+
+            card.addEventListener("pointerup", (e) => {
+                if (!card.hasPointerCapture(e.pointerId)) return;
+                card.releasePointerCapture(e.pointerId);
+                ghost.style.display = "none";
+                card.style.opacity = "1";
+                document.querySelectorAll(".bird-slot").forEach(s => s.classList.remove("drag-over"));
+
+                if (isDragging) {
+                    const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+                    const targetSlot = elemBelow ? elemBelow.closest(".bird-slot") : null;
+                    if (targetSlot && !targetSlot.classList.contains("matched")) {
+                        checkMatch(item.id, Number(targetSlot.dataset.id), targetSlot);
+                    }
+                } else {
+                    if (selectedBirdId !== null) {
+                        const targetSlot = document.querySelector(`.bird-slot[data-id="${selectedBirdId}"]`);
+                        checkMatch(item.id, selectedBirdId, targetSlot);
+                        return;
+                    }
+
+                    // Tıklama ile seçme
+                    document.querySelectorAll(".feather-card").forEach(c => c.classList.remove("selected"));
+                    if (selectedFeatherId === item.id) {
+                        selectedFeatherId = null;
+                    } else {
+                        selectedFeatherId = item.id;
+                        card.classList.add("selected");
+                    }
+                }
+            });
+        }
+
+        function checkMatch(featherId, birdId, birdSlot) {
+            if (matchedIds.has(birdId)) return;
+
+            const featherCard = document.querySelector(`.feather-card[data-id="${featherId}"]`);
+            const item = OYUN_AYARLARI.kuslar.find(k => k.id === birdId);
+
+            if (featherId === birdId) {
+                // DOĞRU EŞLEŞME
+                matchedIds.add(birdId);
+                selectedFeatherId = null;
+                selectedBirdId = null;
+                if (featherCard) featherCard.classList.add("matched");
+                birdSlot.classList.remove("selected");
+                birdSlot.classList.add("matched", "opacity-40");
+
+                // Önce alkış sesi, ardından kuşun kendi sesi
+                playEffect(OYUN_AYARLARI.dogruSesi, () => {
+                    playEffect(item.ses);
+                });
+
+                flyBirdToSky(birdSlot, item);
+                updateScore();
+
+                if (matchedIds.size === OYUN_AYARLARI.kuslar.length) {
+                    setTimeout(() => {
+                        const winModal = document.getElementById("win-modal");
+                        winModal.classList.remove("hidden");
+                        winModal.classList.add("flex");
+                    }, 1600);
+                }
+            } else {
+                // YANLIŞ EŞLEŞME
+                playEffect(OYUN_AYARLARI.yanlisSesi);
+                birdSlot.classList.add("wobble-anim");
+                if (featherCard) featherCard.classList.add("wobble-anim");
+                setTimeout(() => {
+                    birdSlot.classList.remove("wobble-anim", "selected");
+                    if (featherCard) featherCard.classList.remove("wobble-anim", "selected");
+                    selectedFeatherId = null;
+                    selectedBirdId = null;
+                }, 450);
+            }
+        }
+
+        function flyBirdToSky(slot, item) {
+            const rect = slot.getBoundingClientRect();
+            const clone = document.createElement("img");
+            clone.src = item.kusResim;
+            clone.className = "flying-bird-clone w-20 h-20 object-contain";
+            clone.style.left = rect.left + "px";
+            clone.style.top = rect.top + "px";
+            document.body.appendChild(clone);
+
+            setTimeout(() => {
+                clone.remove();
+                const badge = document.createElement("div");
+                badge.className = "w-9 h-9 bg-white rounded-full p-1 border-2 border-sky-300 shadow-sm flex items-center justify-center";
+                badge.innerHTML = `<img src="${item.kusResim}" alt="${item.ad}" class="w-full h-full object-contain">`;
+                document.getElementById("sky-birds-list").appendChild(badge);
+            }, 1450);
+        }
+
+        function updateScore() {
+            document.getElementById("score-text").textContent = `Uçan Kuşlar: ${matchedIds.size} / ${OYUN_AYARLARI.kuslar.length}`;
+        }
+
+        // =========================================================================
+        // 4. QR KOD VE LİNK PAYLAŞIM FONKSİYONLARI
+        // =========================================================================
+        function openShareModal() {
+            const gameUrl = window.location.href;
+            document.getElementById("share-link-input").value = gameUrl;
+            
+            document.getElementById("qr-image").src = 
+                `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(gameUrl)}`;
+
+            const modal = document.getElementById("share-modal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+
+        function closeShareModal() {
+            const modal = document.getElementById("share-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function copyShareLink() {
+            const input = document.getElementById("share-link-input");
+            input.select();
+            input.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(input.value);
+
+            const btn = document.getElementById("btn-copy");
+            btn.textContent = "Kopyalandı! ✓";
+            btn.classList.replace("bg-emerald-500", "bg-amber-500");
+            setTimeout(() => {
+                btn.textContent = "Kopyala";
+                btn.classList.replace("bg-amber-500", "bg-emerald-500");
+            }, 2000);
+        }
+
+        function nativeShare() {
+            const gameUrl = window.location.href;
+            if (navigator.share) {
+                navigator.share({
+                    title: "Kuş ve Tüy Eşleştirme Oyunu",
+                    text: "Bu eğlenceli oyunu sen de oyna!",
+                    url: gameUrl
+                }).catch(() => {});
+            } else {
+                copyShareLink();
+            }
+        }
+    </script>
+</body>
+</html>
